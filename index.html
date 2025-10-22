@@ -31,6 +31,14 @@
       font-weight: 700;
       color: #007bff;
       margin-bottom: 24px;
+      opacity: 1;
+      transition: opacity 0.4s ease;
+    }
+    .rate-display.fade-out {
+      opacity: 0;
+    }
+    .rate-display.scale-up {
+      animation: scaleUp 0.3s ease forwards;
     }
 
     /* 🔹 수식 부분을 큼직하게 */
@@ -47,8 +55,28 @@
       margin-bottom: 28px;
       min-height: 130px; /* 넉넉히 공간 확보 */
       font-weight: 700;
-      /* transition: transform 0.3s ease; */
-      transition: font-size 0.3s ease, transform 0.3s ease;
+      transition: font-size 0.3s ease, transform 0.3s ease, opacity 0.4s ease;
+      opacity: 1;
+      position: relative;
+    }
+    .formula.fade-out {
+      /* We won't fade out the entire formula box */
+      opacity: 1;
+    }
+    .formula.scale-up {
+      animation: scaleUp 0.3s ease forwards;
+    }
+
+    @keyframes scaleUp {
+      0% {
+        transform: scale(1);
+      }
+      50% {
+        transform: scale(1.05);
+      }
+      100% {
+        transform: scale(1);
+      }
     }
 
     /* .formula:hover {
@@ -58,11 +86,15 @@
 
     .formula span {
       display: inline-block;
-      transition: transform 0.2s ease;
+      transition: transform 0.2s ease, opacity 0.4s ease;
       transform-style: preserve-3d;
+      opacity: 1;
+    }
+    .formula span.hidden {
+      opacity: 0;
     }
     .formula span:hover {
-      transform: scale(1.2);
+      transform: scale(1.1);
       color: #0056c7;
     }
 
@@ -74,11 +106,16 @@
       border-radius: 10px;
       border: 1px solid #ccc;
       outline: none;
-      transition: all 0.2s;
+      transition: all 0.2s, transform 0.2s;
+      cursor: pointer;
     }
 
     select:focus, input:focus {
       border-color: #007bff;
+    }
+
+    select:hover, input:hover, button:hover {
+      transform: scale(1.03);
     }
 
     button {
@@ -93,6 +130,7 @@
 
     button:hover {
       background: #0056c7;
+      transform: scale(1.05);
     }
 
     button:active {
@@ -113,8 +151,8 @@
     <!-- ✅ 한 줄씩 줄바꿈되는 수식 표시 -->
     <div class="formula" id="formulaBox">
       <span>y = 환율 × 금액</span><br>
-      <span>y = ____ × ____</span><br>
-      <span>y = ____원</span>
+      <span class="hidden">y = ____ × ____</span><br>
+      <span class="hidden">y = ____원</span>
     </div>
 
     <label for="from">From:</label>
@@ -152,6 +190,66 @@
     const amount = document.getElementById("amount");
     const button = document.getElementById("convert");
 
+    // We'll keep track of previous values to detect changes
+    let prevFromVal = from.value;
+    let prevToVal = to.value;
+
+    function handleSelectChange(e) {
+      const currentFromVal = from.value;
+      const currentToVal = to.value;
+
+      if (e.target === from) {
+        if (currentFromVal === currentToVal) {
+          to.value = prevFromVal;
+        }
+        prevFromVal = from.value;
+        prevToVal = to.value;
+      } else if (e.target === to) {
+        if (currentToVal === currentFromVal) {
+          from.value = prevToVal;
+        }
+        prevFromVal = from.value;
+        prevToVal = to.value;
+      }
+      animateSelect(e.target);
+    }
+
+    // Animate scale up on select change
+    function animateSelect(selectEl) {
+      selectEl.classList.add('scale-up');
+      setTimeout(() => {
+        selectEl.classList.remove('scale-up');
+      }, 300);
+    }
+
+    // New function to fade in formula lines sequentially after the first line
+    function fadeInSequential(container, linesHtml) {
+      // linesHtml is array of strings for each line, including the first line
+      // We keep first line always visible (opacity 1), and fade in others sequentially
+
+      // Clear container and set first line immediately
+      container.innerHTML = `<span>${linesHtml[0]}</span><br>`;
+
+      // Create span elements for subsequent lines with opacity 0 initially
+      for (let i = 1; i < linesHtml.length; i++) {
+        const span = document.createElement('span');
+        span.innerHTML = linesHtml[i];
+        span.classList.add('hidden');
+        container.appendChild(span);
+        if (i < linesHtml.length - 1) {
+          container.appendChild(document.createElement('br'));
+        }
+      }
+
+      // Sequentially fade in each span after the first line with 100ms delay per line
+      const spans = container.querySelectorAll('span.hidden');
+      spans.forEach((span, index) => {
+        setTimeout(() => {
+          span.classList.remove('hidden');
+        }, 100 * index);
+      });
+    }
+
     async function convertCurrency() {
       const fromCur = from.value;
       const toCur = to.value;
@@ -162,30 +260,68 @@
         return;
       }
 
-      formulaBox.textContent = "y = 환율 × 금액\ny = 불러오는 중...\ny = 계산 중...";
+      // Keep first line visible, show loading placeholders for others
+      formulaBox.innerHTML =
+        `<span>y = 환율 × 금액</span><br>` +
+        `<span class="hidden">y = 불러오는 중...</span><br>` +
+        `<span class="hidden">y = 계산 중...</span>`;
+
+      // Fade in the loading placeholders sequentially with 100ms delay per line
+      const loadingSpans = formulaBox.querySelectorAll('span.hidden');
+      loadingSpans.forEach((span, index) => {
+        setTimeout(() => {
+          span.classList.remove('hidden');
+        }, 100 * index);
+      });
+
+      // rateMain always visible and never transparent
+      rateMain.style.opacity = "1";
       rateMain.textContent = `1 ${fromCur} = ... ${toCur}`;
 
       try {
         const res = await fetch(`https://api.exchangerate-api.com/v4/latest/${fromCur}`);
         const data = await res.json();
         const rate = data.rates[toCur];
-        const result = (rate * amt).toFixed(2);
+        const result = rate * amt;
 
-        // 한 줄씩 보기 좋게 표시
+        // Prepare lines
+        const lines = [
+          `y = 환율 × 금액`,
+          `<span class="hidden">y = ${rate.toFixed(7)} × ${amt}</span>`,
+          `<span class="hidden">y = ${result.toFixed(5)} ${toCur}</span>`
+        ];
+
+        // Fade in lines sequentially after first line with 100ms delay per line
+        fadeInSequential(formulaBox, lines);
+
+        // rateMain always visible and never transparent
+        rateMain.style.opacity = "1";
+        rateMain.textContent = `1 ${fromCur} = ${rate.toFixed(4)} ${toCur}`;
+
+      } catch (err) {
+        // rateMain always visible and never transparent
+        rateMain.style.opacity = "1";
+        rateMain.textContent = "❌ 환율 불러오기 실패";
         formulaBox.innerHTML =
           `<span>y = 환율 × 금액</span><br>` +
-          `<span>y = ${rate.toFixed(4)} × ${amt}</span><br>` +
-          `<span>y = ${result} ${toCur}</span>`;
-
-        rateMain.textContent = `1 ${fromCur} = ${rate.toFixed(4)} ${toCur}`;
-      } catch (err) {
-        rateMain.textContent = "❌ 환율 불러오기 실패";
-        formulaBox.textContent = "데이터를 불러올 수 없습니다.";
+          `<span class="hidden">데이터를 불러올 수 없습니다.</span>`;
+        setTimeout(() => {
+          const errorSpan = formulaBox.querySelector('span.hidden');
+          if (errorSpan) errorSpan.classList.remove('hidden');
+        }, 100);
       }
     }
 
+    // Event listeners for select change to update disable and animate scale
+    from.addEventListener('change', handleSelectChange);
+    to.addEventListener('change', handleSelectChange);
+
     button.addEventListener("click", convertCurrency);
-    window.addEventListener("load", convertCurrency);
+    window.addEventListener("load", () => {
+      prevFromVal = from.value;
+      prevToVal = to.value;
+      convertCurrency();
+    });
   </script>
 </body>
 </html>
