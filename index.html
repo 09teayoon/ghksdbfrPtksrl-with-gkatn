@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <style>
+    body {
+      font-family: 'Pretendard', 'Noto Sans KR', sans-serif;
+      background: #f4f6fa;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      margin: 0;
+    }
+
+    .container {
+      background: #fff;
+      padding: 40px 50px;
+      border-radius: 25px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.1);
+      width: 420px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .rate-display {
+      text-align: center;
+      font-size: 26px;
+      font-weight: 700;
+      color: #007bff;
+      margin-bottom: 24px;
+    }
+
+    /* 🔹 수식 부분을 큼직하게 */
+    .formula {
+      background: #f8f9fb;
+      border-radius: 16px;
+      padding: 24px 18px;
+      width: 100%;
+      font-size: 25px;
+      line-height: 1.9;
+      text-align: center; /* changed from left to center */
+      white-space: pre-line; /* 줄바꿈 유지 */
+      box-sizing: border-box;
+      margin-bottom: 28px;
+      min-height: 130px; /* 넉넉히 공간 확보 */
+      font-weight: 700;
+      /* transition: transform 0.3s ease; */
+      transition: font-size 0.3s ease, transform 0.3s ease;
+    }
+
+    /* .formula:hover {
+      font-size: 30px;
+      transform: scale(1.03);
+    } */
+
+    .formula span {
+      display: inline-block;
+      transition: transform 0.2s ease;
+      transform-style: preserve-3d;
+    }
+    .formula span:hover {
+      transform: scale(1.2);
+      color: #0056c7;
+    }
+
+    select, input, button {
+      width: 100%;
+      margin-top: 8px;
+      padding: 12px 14px;
+      font-size: 16px;
+      border-radius: 10px;
+      border: 1px solid #ccc;
+      outline: none;
+      transition: all 0.2s;
+    }
+
+    select:focus, input:focus {
+      border-color: #007bff;
+    }
+
+    button {
+      margin-top: 18px;
+      background: #007bff;
+      color: white;
+      border: none;
+      cursor: pointer;
+      font-weight: 600;
+      transition: all 0.2s;
+    }
+
+    button:hover {
+      background: #0056c7;
+    }
+
+    button:active {
+      transform: scale(1.05);
+      transition: transform 0.1s ease;
+    }
+
+    .highlight {
+      color: #007bff;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="rate-display" id="rateMain">1 USD = ____ KRW</div>
+
+    <!-- ✅ 한 줄씩 줄바꿈되는 수식 표시 -->
+    <div class="formula" id="formulaBox">
+      <span>y = 환율 × 금액</span><br>
+      <span>y = ____ × ____</span><br>
+      <span>y = ____원</span>
+    </div>
+
+    <label for="from">From:</label>
+    <select id="from">
+      <option value="USD" selected>USD 🇺🇸</option>
+      <option value="EUR">EUR 🇪🇺</option>
+      <option value="GBP">GBP 🇬🇧</option>
+      <option value="INR">INR 🇮🇳</option>
+      <option value="KRW">KRW 🇰🇷</option>
+      <option value="JPY">JPY 🇯🇵</option>
+    </select>
+
+    <label for="to">To:</label>
+    <select id="to">
+      <option value="USD">USD 🇺🇸</option>
+      <option value="EUR">EUR 🇪🇺</option>
+      <option value="GBP">GBP 🇬🇧</option>
+      <option value="INR">INR 🇮🇳</option>
+      <option value="KRW" selected>KRW 🇰🇷</option>
+      <option value="JPY">JPY 🇯🇵</option>
+    </select>
+
+    <label for="amount">금액:</label>
+    <input type="number" id="amount" placeholder="금액 입력" value="100" min="0" />
+
+    <button id="convert">변환하기</button>
+  </div>
+
+  <script>
+    const rateMain = document.getElementById("rateMain");
+    const formulaBox = document.getElementById("formulaBox");
+
+    const from = document.getElementById("from");
+    const to = document.getElementById("to");
+    const amount = document.getElementById("amount");
+    const button = document.getElementById("convert");
+
+    async function convertCurrency() {
+      const fromCur = from.value;
+      const toCur = to.value;
+      const amt = parseFloat(amount.value);
+
+      if (!amt || amt <= 0) {
+        alert("⚠️ 금액을 올바르게 입력해주세요.");
+        return;
+      }
+
+      formulaBox.textContent = "y = 환율 × 금액\ny = 불러오는 중...\ny = 계산 중...";
+      rateMain.textContent = `1 ${fromCur} = ... ${toCur}`;
+
+      try {
+        const res = await fetch(`https://api.exchangerate-api.com/v4/latest/${fromCur}`);
+        const data = await res.json();
+        const rate = data.rates[toCur];
+        const result = (rate * amt).toFixed(2);
+
+        // 한 줄씩 보기 좋게 표시
+        formulaBox.innerHTML =
+          `<span>y = 환율 × 금액</span><br>` +
+          `<span>y = ${rate.toFixed(4)} × ${amt}</span><br>` +
+          `<span>y = ${result} ${toCur}</span>`;
+
+        rateMain.textContent = `1 ${fromCur} = ${rate.toFixed(4)} ${toCur}`;
+      } catch (err) {
+        rateMain.textContent = "❌ 환율 불러오기 실패";
+        formulaBox.textContent = "데이터를 불러올 수 없습니다.";
+      }
+    }
+
+    button.addEventListener("click", convertCurrency);
+    window.addEventListener("load", convertCurrency);
+  </script>
+</body>
+</html>
